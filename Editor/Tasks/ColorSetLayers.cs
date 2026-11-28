@@ -11,6 +11,7 @@ namespace UnityEditor.U2D.Aseprite
     internal sealed class ColorSetLayers
     {
         public const string NoSet = "none";
+        public const string NamesSuffix = "_ColorSets";
         const int k_MaxSets = 255;
         const byte k_CoverageAlpha = 128;
 

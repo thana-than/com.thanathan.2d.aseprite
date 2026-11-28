@@ -396,7 +396,11 @@ namespace UnityEditor.U2D.Aseprite
             }
 
             if (colorSets != null && !colorSets.isEmpty)
+            {
                 AddSecondaryTexture(ColorSetLayers.Map, colorSets.Pack(outputLayers, imageSizes, spriteRects, uvTransforms, spritePadding, mosaicPadding, packedWidth, packedHeight));
+                var names = new TextAsset(string.Join("\n", importData.colorSets)) { name = assetName + ColorSetLayers.NamesSuffix };
+                ctx.AddObjectToAsset("ColorSetNames", names);
+            }
 
             return secondaryTextures.ToArray();
         }
