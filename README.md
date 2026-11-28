@@ -68,8 +68,43 @@ Animation clip paths automatically reflect the hierarchy when using a single sha
 
 ---
 
+### Tags in Layer User Data
+Every layer tag also works in the layer's (or group's) User Data text in Aseprite (Layer Properties), so names can stay clean. If a color set is given in both the name and the user data, the name wins and the importer warns.
+
+A secondary map layer pairs with the sibling layer of the same name as written in Aseprite, so a map tagged through user data keeps its art layer's name.
+
+---
+
+### Color Sets
+Tag a layer or group `#COLOR:<set>` (e.g. `#COLOR:skin`) to build a `_ColorSetMap` secondary texture. Each pixel records which set the topmost visible layer there belongs to, so a shader can recolor parts of one merged sprite while the art keeps its painted colors and shading.
+
+- A group's tag covers every layer inside it; a layer's own tag overrides it. `#COLOR:none` opts a layer out.
+- Untagged layers keep their painted color. An untagged layer with a non-Normal blend mode doesn't clear the set below it.
+- A pixel belongs to a layer when its alpha is at least 128.
+- Red + green hold the set's 16-bit id: an FNV-1a hash of the lower-cased set name, folded to 16 bits (0 means no set, so a 0 hash becomes 1). Alpha 0 means no set. The same name gets the same id in every file. Two names in one file that share an id get a warning.
+- The map is uncompressed, point filtered, with no mipmaps, so ids read back exactly.
+- The importer inspector's Layer Import section lists the file's sets. Scripts read them through `AsepriteImporter.colorSets`.
+
+```
+Body #COLOR:skin
+  Back Legs
+  Head
+  Eyes #COLOR:eyes
+Shell #COLOR:shell
+Outline                 <- untagged, keeps its color
+```
+
+---
+
 ## Layer Tag Reference
 
 | Tag | Shorthand | Applies To | Effect |
 |-----|-----------|------------|--------|
 | `#EXPAND` | `#EXP` | Groups (Shallow Merge) | Descend into group instead of merging |
+| `#MERGE` | | Groups (Shallow Merge, Expand Groups By Default) | Merge this group anyway |
+| `#NORMAL` | `#NRM` | Map layers | Painted normal map, packed into `_NormalMap` |
+| `#MASK` | | Map layers | Painted mask, packed into `_MaskTex` |
+| `#MAP:<name>` | | Map layers | Painted map, packed into a secondary texture named `<name>` |
+| `#COLOR:<set>` | | Layers and groups | Color set for `_ColorSetMap`; `none` opts out |
+
+All tags also work in the layer's User Data text.
