@@ -11,9 +11,9 @@ namespace UnityEditor.U2D.Aseprite
     internal sealed class ColorSetLayers
     {
         public const string NoSet = "none";
-        public const string NamesSuffix = "_ColorSets";
-        const int k_MaxSets = 255;
         const byte k_CoverageAlpha = 128;
+        const uint k_FnvOffset = 2166136261;
+        const uint k_FnvPrime = 16777619;
 
         public static readonly SecondaryMap Map = SecondaryMap.Generated("_ColorSetMap");
 
@@ -40,7 +40,7 @@ namespace UnityEditor.U2D.Aseprite
         readonly string m_AssetPath;
         readonly Dictionary<UUID, List<Source>> m_SourcesByOutput = new();
         List<Source> m_SourcesForAll = new();
-        Dictionary<string, byte> m_NumberBySet = new();
+        Dictionary<string, ushort> m_IdBySet = new();
 
         public bool isEmpty => m_Sets.Count == 0;
 
@@ -72,17 +72,26 @@ namespace UnityEditor.U2D.Aseprite
 
         public string[] Number()
         {
-            var numberedSets = m_Sets.OrderBy(set => set, StringComparer.Ordinal).ToArray();
-            if (numberedSets.Length > k_MaxSets)
+            var sets = m_Sets.OrderBy(set => set, StringComparer.Ordinal).ToArray();
+            m_IdBySet = sets.ToDictionary(set => set, IdOf);
+
+            foreach (var clash in sets.GroupBy(IdOf).Where(group => group.Count() > 1))
+                Debug.LogWarning($"{m_AssetPath}: color sets {string.Join(", ", clash.Select(set => $"\"{set}\""))} share one id and recolor together. Rename one of them.");
+
+            return sets;
+        }
+
+        public static ushort IdOf(string set)
+        {
+            var hash = k_FnvOffset;
+            foreach (var character in set.ToLowerInvariant())
             {
-                Debug.LogWarning($"{m_AssetPath}: {numberedSets.Length} color sets is past the limit of {k_MaxSets}; these are left out of the color set map: {string.Join(", ", numberedSets.Skip(k_MaxSets))}");
-                numberedSets = numberedSets.Take(k_MaxSets).ToArray();
+                hash ^= character;
+                hash *= k_FnvPrime;
             }
 
-            m_NumberBySet = numberedSets
-                .Select((set, index) => (set, number: (byte)(index + 1)))
-                .ToDictionary(entry => entry.set, entry => entry.number);
-            return numberedSets;
+            var id = (ushort)((hash >> 16) ^ (hash & 0xFFFF));
+            return id == 0 ? (ushort)1 : id;
         }
 
         public void Resolve(IReadOnlyList<Layer> colorLayers)
@@ -141,14 +150,14 @@ namespace UnityEditor.U2D.Aseprite
         Source CreateSource(Layer layer)
         {
             var set = m_SetByLayer.GetValueOrDefault(layer);
-            var number = set != null ? m_NumberBySet.GetValueOrDefault(set) : (byte)0;
-            if (number == 0 && layer.blendMode != BlendModes.Normal)
+            var id = set != null ? m_IdBySet.GetValueOrDefault(set) : (ushort)0;
+            if (id == 0 && layer.blendMode != BlendModes.Normal)
                 return null;
 
             var source = new Source
             {
                 sortIndex = layer.index,
-                color = number == 0 ? k_NoSetColor : ColorFor(number)
+                color = id == 0 ? k_NoSetColor : new Color32((byte)(id & 0xFF), (byte)(id >> 8), 0, 255)
             };
 
             foreach (var cell in layer.cells)
@@ -196,12 +205,6 @@ namespace UnityEditor.U2D.Aseprite
                     output[outRow + outX] = color;
                 }
             }
-        }
-
-        static Color32 ColorFor(byte number)
-        {
-            Color32 preview = Color.HSVToRGB(number * 0.618034f % 1f, 0.7f, 1f);
-            return new Color32(number, preview.g, preview.b, 255);
         }
 
         static string ReadOwnTag(Layer layer, string assetPath)

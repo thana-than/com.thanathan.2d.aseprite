@@ -375,10 +375,7 @@ namespace UnityEditor.U2D.Aseprite
 
         static string ColorSetsText(IReadOnlyList<string> colorSets)
         {
-            var numbered = new List<string>(colorSets.Count);
-            for (var i = 0; i < colorSets.Count; ++i)
-                numbered.Add($"{i + 1} {colorSets[i]}");
-            return $"Color sets (number in the red channel of _ColorSetMap): {string.Join(", ", numbered)}";
+            return $"Color sets: {string.Join(", ", colorSets)}";
         }
 
         bool CanOpenSpriteEditor()
