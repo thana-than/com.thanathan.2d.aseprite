@@ -373,6 +373,14 @@ namespace UnityEditor.U2D.Aseprite
             };
         }
 
+        static string ColorSetsText(IReadOnlyList<string> colorSets)
+        {
+            var numbered = new List<string>(colorSets.Count);
+            for (var i = 0; i < colorSets.Count; ++i)
+                numbered.Add($"{i + 1} {colorSets[i]}");
+            return $"Color sets (number in the red channel of _ColorSetMap): {string.Join(", ", numbered)}";
+        }
+
         bool CanOpenSpriteEditor()
         {
             return m_ImporterTargets.Length == 1 && m_ImporterTargets[0].textureActualWidth > 0;
@@ -460,6 +468,9 @@ namespace UnityEditor.U2D.Aseprite
             }).Every(k_PollForChangesInternal);
             spriteNamePatternField.Bind(serializedObject);
             foldOut.Add(spriteNamePatternField);
+
+            if (m_ImporterTargets.Length == 1 && m_ImporterTargets[0].colorSets.Count > 0)
+                foldOut.Add(new HelpBox(ColorSetsText(m_ImporterTargets[0].colorSets), HelpBoxMessageType.Info));
 
             var pivotSpaceField = new PropertyField(m_DefaultPivotSpace, styles.defaultPivotSpace.text)
             {

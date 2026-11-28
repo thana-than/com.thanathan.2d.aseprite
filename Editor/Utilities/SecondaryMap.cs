@@ -23,16 +23,21 @@ namespace UnityEditor.U2D.Aseprite
         public readonly Color32 fill;
         public readonly TextureImporterType textureType;
         public readonly bool sRGB;
+        public readonly bool exactValues;
         readonly LayerTag m_Tag;
 
-        SecondaryMap(string propertyName, Color32 fill, TextureImporterType textureType, bool sRGB, LayerTag tag = null)
+        SecondaryMap(string propertyName, Color32 fill, TextureImporterType textureType, bool sRGB, LayerTag tag = null, bool exactValues = false)
         {
             this.propertyName = propertyName;
             this.fill = fill;
             this.textureType = textureType;
             this.sRGB = sRGB;
+            this.exactValues = exactValues;
             m_Tag = tag;
         }
+
+        internal static SecondaryMap Generated(string propertyName) =>
+            new(propertyName, new Color32(0, 0, 0, 0), TextureImporterType.Default, false, exactValues: true);
 
         public static IEnumerable<SecondaryMap> Parse(string layerName)
         {

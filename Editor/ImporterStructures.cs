@@ -23,6 +23,10 @@ namespace UnityEditor.U2D.Aseprite
         [SerializeField] int m_ParentIndex = -1;
 
         [NonSerialized] public float opacity;
+        [NonSerialized] public string sourceName;
+        [NonSerialized] public string userData;
+
+        public string tagText => string.IsNullOrEmpty(userData) ? name : $"{name} {userData}";
 
         public int index
         {

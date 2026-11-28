@@ -209,8 +209,8 @@ namespace UnityEditor.U2D.Aseprite
         }
 
         static bool ShouldExpand(Layer group, bool expandByDefault) => expandByDefault
-            ? !LayerTagParser.HasTag(group.name, LayerTag.Merge)
-            : LayerTagParser.HasTag(group.name, LayerTag.Expand);
+            ? !LayerTagParser.HasTag(group.tagText, LayerTag.Merge)
+            : LayerTagParser.HasTag(group.tagText, LayerTag.Expand);
 
         static string StripGroupTags(string name) =>
             LayerTagParser.StripTag(LayerTagParser.StripTag(name, LayerTag.Expand), LayerTag.Merge);

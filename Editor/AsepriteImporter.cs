@@ -217,11 +217,14 @@ namespace UnityEditor.U2D.Aseprite
                 var tileSetsFromFile = ExtractTileData(m_AsepriteFile);
                 var layersFromFile = ExtractLayersFromFile(asepriteFile, m_CanvasSize);
                 var secondaryMaps = importMode == FileImportModes.TileSet ? null : SecondaryMapLayers.Extract(layersFromFile);
+                var colorSets = importMode == FileImportModes.TileSet ? null : ColorSetLayers.Read(layersFromFile, ctx.assetPath);
+                importData.colorSets = colorSets?.Number() ?? Array.Empty<string>();
 
                 // Process layers
                 FilterOutLayers(layersFromFile, includeHiddenLayers);
                 UpdateCellNames(layersFromFile, layerImportMode == LayerImportModes.MergeFrame);
                 secondaryMaps?.Resolve(layersFromFile);
+                colorSets?.Resolve(layersFromFile);
 
                 // Merging new and old data
                 m_TileSets = MergeNewAndExistingTileData(tileSetsFromFile, m_TileSets);
@@ -249,7 +252,7 @@ namespace UnityEditor.U2D.Aseprite
                     packOffsets[i] *= -1;
                 }
 
-                var secondaryTextures = GenerateSecondaryTextures(ctx, secondaryMaps, layersFromFile, imageSizes, spriteRects, uvTransforms, (int)spritePad, (int)mosaicPad, packedTextureWidth, packedTextureHeight);
+                var secondaryTextures = GenerateSecondaryTextures(ctx, secondaryMaps, colorSets, layersFromFile, imageSizes, spriteRects, uvTransforms, (int)spritePad, (int)mosaicPad, packedTextureWidth, packedTextureHeight);
 
                 // SpriteMetaData creation & merging
                 SpriteMetaData[] spriteImportData;
@@ -367,27 +370,33 @@ namespace UnityEditor.U2D.Aseprite
             }
         }
 
-        SecondarySpriteTexture[] GenerateSecondaryTextures(AssetImportContext ctx, SecondaryMapLayers secondaryMaps, IReadOnlyList<Layer> outputLayers, IReadOnlyList<int2> imageSizes,
+        SecondarySpriteTexture[] GenerateSecondaryTextures(AssetImportContext ctx, SecondaryMapLayers secondaryMaps, ColorSetLayers colorSets, IReadOnlyList<Layer> outputLayers, IReadOnlyList<int2> imageSizes,
             RectInt[] spriteRects, Vector2Int[] uvTransforms, int spritePadding, int mosaicPadding, int packedWidth, int packedHeight)
         {
             var secondaryTextures = new List<SecondarySpriteTexture>(m_SecondarySpriteTextures ?? Array.Empty<SecondarySpriteTexture>());
-            if (secondaryMaps == null || secondaryMaps.isEmpty)
-                return secondaryTextures.ToArray();
-
             var assetName = System.IO.Path.GetFileNameWithoutExtension(ctx.assetPath);
-            foreach (var map in secondaryMaps.maps)
+
+            void AddSecondaryTexture(SecondaryMap map, NativeArray<Color32> packed)
             {
-                var packed = secondaryMaps.Pack(map, outputLayers, imageSizes, spriteRects, uvTransforms, spritePadding, mosaicPadding, packedWidth, packedHeight);
                 var texture = TextureGeneration.GenerateSecondary(ctx, map, packed, packedWidth, packedHeight, in m_PlatformSettings, in m_TextureImporterSettings);
                 packed.Dispose();
                 if (texture == null)
-                    continue;
+                    return;
 
                 texture.name = assetName + map.propertyName;
                 ctx.AddObjectToAsset($"SecondaryTexture{map.propertyName}", texture);
                 secondaryTextures.RemoveAll(t => t.name == map.propertyName);
                 secondaryTextures.Add(new SecondarySpriteTexture { name = map.propertyName, texture = texture });
             }
+
+            if (secondaryMaps != null && !secondaryMaps.isEmpty)
+            {
+                foreach (var map in secondaryMaps.maps)
+                    AddSecondaryTexture(map, secondaryMaps.Pack(map, outputLayers, imageSizes, spriteRects, uvTransforms, spritePadding, mosaicPadding, packedWidth, packedHeight));
+            }
+
+            if (colorSets != null && !colorSets.isEmpty)
+                AddSecondaryTexture(ColorSetLayers.Map, colorSets.Pack(outputLayers, imageSizes, spriteRects, uvTransforms, spritePadding, mosaicPadding, packedWidth, packedHeight));
 
             return secondaryTextures.ToArray();
         }
@@ -521,6 +530,8 @@ namespace UnityEditor.U2D.Aseprite
                         layer.parentIndex = childLevel == 0 ? -1 : parentTable[childLevel - 1].index;
 
                         layer.name = nameGenerator.GetUniqueName(layerChunk.name, layer.parentIndex);
+                        layer.sourceName = layerChunk.name;
+                        layer.userData = layerChunk.dataChunk?.text;
                         layer.layerFlags = layerChunk.flags;
                         layer.layerType = layerChunk.layerType;
                         layer.blendMode = layerChunk.blendMode;

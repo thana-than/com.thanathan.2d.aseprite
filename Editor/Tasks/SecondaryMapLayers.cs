@@ -30,7 +30,7 @@ namespace UnityEditor.U2D.Aseprite
             var roots = new Dictionary<Layer, List<SecondaryMap>>();
             foreach (var layer in layers)
             {
-                var layerMaps = SecondaryMap.Parse(layer.name).ToList();
+                var layerMaps = SecondaryMap.Parse(layer.tagText).ToList();
                 if (layerMaps.Count > 0)
                     roots.Add(layer, layerMaps);
             }
@@ -45,11 +45,11 @@ namespace UnityEditor.U2D.Aseprite
                 foreach (var layer in subtree)
                     extracted.Add(layer.index);
 
-                var baseName = BaseName(root.name);
+                var baseName = BaseName(root.sourceName ?? root.name);
                 var targetIndex = root.parentIndex;
                 if (!string.IsNullOrEmpty(baseName))
                 {
-                    var target = layers.Find(l => l.parentIndex == root.parentIndex && !roots.ContainsKey(l) && BaseName(l.name) == baseName);
+                    var target = layers.Find(l => l.parentIndex == root.parentIndex && !roots.ContainsKey(l) && BaseName(l.sourceName ?? l.name) == baseName);
                     if (target == null)
                     {
                         Debug.LogWarning($"Secondary map layer \"{root.name}\" has no sibling layer named \"{baseName}\" to pair with.");
@@ -92,6 +92,34 @@ namespace UnityEditor.U2D.Aseprite
         public NativeArray<Color32> Pack(SecondaryMap map, IReadOnlyList<Layer> outputLayers, IReadOnlyList<int2> imageSizes,
             RectInt[] spriteRects, Vector2Int[] uvTransforms, int spritePadding, int mosaicPadding, int packedWidth, int packedHeight)
         {
+            Dictionary<int, List<Cell>> cellsPerFrame = null;
+            Layer cellsFor = null;
+
+            NativeArray<Color32> CompositeCell(Layer layer, Cell cell)
+            {
+                if (layer != cellsFor)
+                {
+                    cellsFor = layer;
+                    if (!m_MapLayersBySource.TryGetValue(layer.uuid, out var byMap))
+                        byMap = m_MapLayersForAll;
+                    cellsPerFrame = byMap.TryGetValue(map.propertyName, out var mapLayers)
+                        ? CellTasks.GetAllCellsPerFrame(mapLayers)
+                        : null;
+                }
+
+                List<Cell> mapCells = null;
+                cellsPerFrame?.TryGetValue(cell.frameIndex, out mapCells);
+                return Composite(map.fill, cell.cellRect, mapCells);
+            }
+
+            return PackCells(map.fill, CompositeCell, outputLayers, imageSizes, spriteRects, uvTransforms, spritePadding, mosaicPadding, packedWidth, packedHeight);
+        }
+
+        internal delegate NativeArray<Color32> CellComposite(Layer outputLayer, Cell cell);
+
+        internal static NativeArray<Color32> PackCells(Color32 fill, CellComposite composite, IReadOnlyList<Layer> outputLayers, IReadOnlyList<int2> imageSizes,
+            RectInt[] spriteRects, Vector2Int[] uvTransforms, int spritePadding, int mosaicPadding, int packedWidth, int packedHeight)
+        {
             var count = imageSizes.Count;
             var buffers = new NativeArray<Color32>[count];
             var widths = new int[count];
@@ -100,25 +128,16 @@ namespace UnityEditor.U2D.Aseprite
             var bufferIndex = 0;
             foreach (var layer in outputLayers)
             {
-                if (!m_MapLayersBySource.TryGetValue(layer.uuid, out var byMap))
-                    byMap = m_MapLayersForAll;
-
-                var cellsPerFrame = byMap.TryGetValue(map.propertyName, out var mapLayers)
-                    ? CellTasks.GetAllCellsPerFrame(mapLayers)
-                    : null;
-
                 foreach (var cell in layer.cells)
                 {
                     if (bufferIndex >= count)
                         break;
-                    List<Cell> mapCells = null;
-                    cellsPerFrame?.TryGetValue(cell.frameIndex, out mapCells);
-                    buffers[bufferIndex++] = Composite(map.fill, cell.cellRect, mapCells);
+                    buffers[bufferIndex++] = composite(layer, cell);
                 }
             }
 
             for (; bufferIndex < count; ++bufferIndex)
-                buffers[bufferIndex] = Composite(map.fill, new RectInt(0, 0, imageSizes[bufferIndex].x, imageSizes[bufferIndex].y), null);
+                buffers[bufferIndex] = Filled(fill, imageSizes[bufferIndex].x * imageSizes[bufferIndex].y);
 
             for (var i = 0; i < count; ++i)
             {
@@ -128,14 +147,21 @@ namespace UnityEditor.U2D.Aseprite
                     spriteRects[i].size - new Vector2Int(spritePadding, spritePadding));
             }
 
-            var packed = new NativeArray<Color32>(packedWidth * packedHeight, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            Fill(packed, map.fill);
+            var packed = Filled(fill, packedWidth * packedHeight);
             ImagePacker.Blit(packed, spriteRects, packedWidth, buffers, tightRects, widths, mosaicPadding);
 
             foreach (var buffer in buffers)
                 buffer.DisposeIfCreated();
 
             return packed;
+        }
+
+        internal static unsafe NativeArray<Color32> Filled(Color32 color, int length)
+        {
+            var buffer = new NativeArray<Color32>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            if (length > 0)
+                UnsafeUtility.MemCpyReplicate(buffer.GetUnsafePtr(), &color, sizeof(Color32), length);
+            return buffer;
         }
 
         public void Dispose()
@@ -193,8 +219,7 @@ namespace UnityEditor.U2D.Aseprite
 
         static unsafe NativeArray<Color32> Composite(Color32 fill, RectInt rect, List<Cell> cells)
         {
-            var output = new NativeArray<Color32>(rect.width * rect.height, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            Fill(output, fill);
+            var output = Filled(fill, rect.width * rect.height);
             if (cells == null || cells.Count == 0)
                 return output;
 
@@ -214,13 +239,6 @@ namespace UnityEditor.U2D.Aseprite
             cellRects.Dispose();
             blendModes.Dispose();
             return output;
-        }
-
-        static unsafe void Fill(NativeArray<Color32> buffer, Color32 color)
-        {
-            if (buffer.Length == 0)
-                return;
-            UnsafeUtility.MemCpyReplicate(buffer.GetUnsafePtr(), &color, sizeof(Color32), buffer.Length);
         }
     }
 }

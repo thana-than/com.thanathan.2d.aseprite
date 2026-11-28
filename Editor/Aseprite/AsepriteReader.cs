@@ -150,6 +150,9 @@ namespace UnityEditor.U2D.Aseprite
                 case ChunkTypes.Cell:
                     ((CellChunk)firstNonDataChunk).dataChunk = userData;
                     break;
+                case ChunkTypes.Layer:
+                    ((LayerChunk)firstNonDataChunk).dataChunk = userData;
+                    break;
             }
         }
     }

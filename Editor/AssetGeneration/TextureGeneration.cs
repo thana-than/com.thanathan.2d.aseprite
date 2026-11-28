@@ -114,10 +114,23 @@ namespace UnityEditor.U2D.Aseprite
 
             var textureMipmapSettings = textureImporterSettings.ExtractTextureMipmapSettings();
             var textureWrapSettings = textureImporterSettings.ExtractTextureWrapSettings();
+            var textureAlphaSettings = textureImporterSettings.ExtractTextureAlphaSettings();
+
+            if (map.exactValues)
+            {
+                var exactPlatformSettings = new TextureImporterPlatformSettings();
+                platformSettings.CopyTo(exactPlatformSettings);
+                exactPlatformSettings.textureCompression = TextureImporterCompression.Uncompressed;
+                exactPlatformSettings.format = TextureImporterFormat.RGBA32;
+                platformSettings = exactPlatformSettings;
+                textureSettings.filterMode = FilterMode.Point;
+                textureAlphaSettings = null;
+                textureMipmapSettings = null;
+            }
 
             var output = map.textureType == TextureImporterType.NormalMap
                 ? TextureGeneratorHelper.GenerateNormalMap(imageData, textureWidth, textureHeight, textureSettings, platformSettings, new TextureNormalSettings(), textureMipmapSettings, null, textureWrapSettings)
-                : TextureGeneratorHelper.GenerateTextureDefault(imageData, textureWidth, textureHeight, textureSettings, platformSettings, textureImporterSettings.ExtractTextureAlphaSettings(), textureMipmapSettings, null, textureWrapSettings);
+                : TextureGeneratorHelper.GenerateTextureDefault(imageData, textureWidth, textureHeight, textureSettings, platformSettings, textureAlphaSettings, textureMipmapSettings, null, textureWrapSettings);
 
             return output.texture;
         }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEditor.AssetImporters;
 using UnityEngine;
 
@@ -10,6 +11,8 @@ namespace UnityEditor.U2D.Aseprite
         /// A parsed representation of the Aseprite file.
         /// </summary>
         public AsepriteFile asepriteFile => m_AsepriteFile;
+
+        public IReadOnlyList<string> colorSets => importData.colorSets;
 
         /// <summary>
         /// How the file should be imported.

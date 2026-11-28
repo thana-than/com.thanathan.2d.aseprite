@@ -121,6 +121,7 @@ namespace UnityEditor.U2D.Aseprite
         /// Tileset index (Only available for Tilemap layers).
         /// </summary>
         public uint tileSetIndex { get; private set; }
+        public UserDataChunk dataChunk { get; set; }
 
         bool m_HasUuid;
 

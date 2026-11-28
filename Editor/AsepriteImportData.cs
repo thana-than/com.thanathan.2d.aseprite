@@ -35,5 +35,13 @@ namespace UnityEditor.U2D.Aseprite
             get => m_TextureActualWidth;
             set => m_TextureActualWidth = value;
         }
+
+        [SerializeField]
+        string[] m_ColorSets = System.Array.Empty<string>();
+        public string[] colorSets
+        {
+            get => m_ColorSets;
+            set => m_ColorSets = value;
+        }
     }
 }
