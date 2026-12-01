@@ -22,7 +22,19 @@ Adds `ImageSpriteLayout` to each layer GameObject, so its pivot and native size 
 ---
 
 ### Sprite Name Pattern
-Sets a naming convention for generated sprites using the tokens `{file}`, `{groups}` and `{layer}`, e.g. `{file}_{groups}_{layer}`. Nested groups are joined with `_`. An empty token drops one neighbouring separator, and multi-frame layers keep their `_Frame_N` suffix. Leave it empty for the default names.
+Sets a naming convention for generated sprites using these tokens, e.g. `{file}_{groups}_{layer}`. Leave it empty for the default names.
+
+| Token | Becomes |
+|---|---|
+| `{file}` | The file name. |
+| `{groups}` | The layer's group path, nested groups joined with `_`. Empty in merged imports. |
+| `{layer}` | The layer name. Empty in merged imports. |
+| `{tag}` | The name of the animation tag the frame is in. Empty for untagged frames. When tags overlap, the first one in Aseprite's tag list wins. |
+| `{frame}` | The frame's number inside its tag, counting from 0 (an untagged frame uses its number in the file). |
+
+An empty token drops one neighbouring separator, so `{file}_{tag}` on an untagged frame gives `{file}`, not `{file}_`.
+
+A frame number is only written when sprites of the same layer would otherwise share a name. It goes where `{frame}` is, or, without `{frame}`, as a `_Frame_N` suffix (N = frame number in the file). So without `{tag}`, a multi-frame layer is numbered as before. With `{tag}`, a one-frame tag gives a single sprite named after the tag, and a longer tag numbers its frames: `{tag}_{frame}` gives `walk_0`, `walk_1`, and `idle` for a one-frame `idle` tag.
 
 Renaming doesn't break references, since sprites are identified by ID. Applies to Animated Sprite mode, not to tiles or Sprite Sheet sprites.
 

@@ -694,7 +694,7 @@ namespace UnityEditor.U2D.Aseprite
             }
 
             if (!string.IsNullOrEmpty(spriteNamePattern))
-                SpriteNamePattern.Apply(spriteNamePattern, assetName, !isIndividual, newLayers);
+                SpriteNamePattern.Apply(spriteNamePattern, assetName, !isIndividual, newLayers, m_Tags);
 
             return MergeNewAndExistingLayerData(newLayers, oldLayers, isIndividual);
         }

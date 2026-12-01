@@ -1,6 +1,6 @@
 {
   "name": "com.thanathan.2d.aseprite",
-  "version": "3.0.2-than.2",
+  "version": "3.0.2-than.3",
   "unity": "6000.3",
   "unityRelease": "0a2",
   "displayName": "2D Aseprite Importer (Than Fork)",
