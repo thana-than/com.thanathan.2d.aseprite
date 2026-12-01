@@ -12,8 +12,6 @@ namespace UnityEditor.U2D.Aseprite
     {
         public const string NoSet = "none";
         const byte k_CoverageAlpha = 128;
-        const uint k_FnvOffset = 2166136261;
-        const uint k_FnvPrime = 16777619;
 
         public static readonly SecondaryMap Map = SecondaryMap.Generated("_ColorSetMap");
 
@@ -83,13 +81,7 @@ namespace UnityEditor.U2D.Aseprite
 
         public static ushort IdOf(string set)
         {
-            var hash = k_FnvOffset;
-            foreach (var character in set.ToLowerInvariant())
-            {
-                hash ^= character;
-                hash *= k_FnvPrime;
-            }
-
+            var hash = ImportUtilities.StableHash(set.ToLowerInvariant());
             var id = (ushort)((hash >> 16) ^ (hash & 0xFFFF));
             return id == 0 ? (ushort)1 : id;
         }

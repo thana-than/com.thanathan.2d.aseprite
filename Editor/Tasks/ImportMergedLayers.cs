@@ -26,8 +26,8 @@ namespace UnityEditor.U2D.Aseprite
                 index = 0,
                 name = assetName
             };
-            var guid = (uint)Layer.GenerateGuid(flattenLayer, layers);
-            flattenLayer.uuid = new UUID(guid, 0, 0, 0);
+            flattenLayer.uuid = new UUID((uint)Layer.GenerateGuid(flattenLayer, layers), 0, 0, 0);
+            flattenLayer.legacyUuid = new UUID((uint)Layer.GenerateLegacyGuid(flattenLayer, layers), 0, 0, 0);
 
             layers.Add(flattenLayer);
         }

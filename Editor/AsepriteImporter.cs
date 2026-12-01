@@ -14,11 +14,14 @@ namespace UnityEditor.U2D.Aseprite
     /// ScriptedImporter to import Aseprite files
     /// </summary>
     // Version using unity release + 5 digit padding for future upgrade. Eg 2021.2 -> 21200000
-    [ScriptedImporter(21300006,new string[] { "aseprite", "ase" }, AllowCaching = true)]
+    // Raise this whenever what the importer writes changes, or machines keep results made by older code.
+    [ScriptedImporter(21300007,new string[] { "aseprite", "ase" }, AllowCaching = true)]
     [HelpURL("https://docs.unity3d.com/Packages/com.unity.2d.aseprite@3.0")]
     public partial class AsepriteImporter : ScriptedImporter, ISpriteEditorDataProvider
     {
         [SerializeField] int m_ImporterVersion = 0;
+        // Set by the version 4 -> 5 upgrade: saved layer and tile set ids are matched against the old ids for this one import.
+        [NonSerialized] bool m_MatchLegacyIds;
 
         [SerializeField]
         TextureImporterSettings m_TextureImporterSettings = new TextureImporterSettings()
@@ -207,6 +210,7 @@ namespace UnityEditor.U2D.Aseprite
                     return;
                 
                 // Initial setup of importer data and settings.
+                m_MatchLegacyIds = false;
                 UpdateImporterDataToNewVersion();
                 SelectDefaultImportMode(m_AsepriteFile);
                 
@@ -227,7 +231,7 @@ namespace UnityEditor.U2D.Aseprite
                 colorSets?.Resolve(layersFromFile);
 
                 // Merging new and old data
-                m_TileSets = MergeNewAndExistingTileData(tileSetsFromFile, m_TileSets);
+                m_TileSets = MergeNewAndExistingTileData(tileSetsFromFile, m_TileSets, m_MatchLegacyIds);
 
                 m_AsepriteLayers = FetchImageDataFromLayers(layersFromFile, m_AsepriteLayers, out var imageBuffers, out var imageSizes);
                 FetchImageDataFromTilemaps(imageBuffers, imageSizes);
@@ -432,6 +436,16 @@ namespace UnityEditor.U2D.Aseprite
                 m_AsepriteImporterSettings.usePivotSortPoint = true;
                 m_ImporterVersion++;
             }
+            // Upgrade from version 4 -> 5
+            // Ids generated from layer and tile set names used string.GetHashCode, which differs between Windows, macOS and Linux,
+            // so a file imported on another OS lost its layers and gave every sprite a new id. Ids now use a fixed hash.
+            // This import matches the saved ids against the old hash once, then saves the new ones.
+            // The old hash is only right on the OS that saved it, so run this upgrade there and commit the meta files.
+            if (m_ImporterVersion == 4)
+            {
+                m_MatchLegacyIds = true;
+                m_ImporterVersion++;
+            }
         }
 
         void SelectDefaultImportMode(AsepriteFile file)
@@ -454,7 +468,7 @@ namespace UnityEditor.U2D.Aseprite
             }
         }
 
-        static List<TileSet> MergeNewAndExistingTileData(List<TileSet> newTileSet, List<TileSet> oldTileSet)
+        static List<TileSet> MergeNewAndExistingTileData(List<TileSet> newTileSet, List<TileSet> oldTileSet, bool matchLegacyIds)
         {
             if (oldTileSet.Count == 0)
                 return new List<TileSet>(newTileSet);
@@ -465,7 +479,7 @@ namespace UnityEditor.U2D.Aseprite
             for (var i = 0; i < oldTileSet.Count; ++i)
             {
                 var oldSet = oldTileSet[i];
-                if (newTileSet.FindIndex(x => x.guid == oldSet.guid) == -1)
+                if (newTileSet.FindIndex(x => IsSameTileSet(x, oldSet, matchLegacyIds)) == -1)
                     finalSets.Remove(oldSet);
             }
 
@@ -473,7 +487,7 @@ namespace UnityEditor.U2D.Aseprite
             for (var i = 0; i < newTileSet.Count; ++i)
             {
                 var newLayer = newTileSet[i];
-                var setIndex = finalSets.FindIndex(x => x.guid == newLayer.guid);
+                var setIndex = finalSets.FindIndex(x => IsSameTileSet(newLayer, x, matchLegacyIds));
                 if (setIndex == -1)
                     finalSets.Add(newLayer);
             }
@@ -482,9 +496,10 @@ namespace UnityEditor.U2D.Aseprite
             for (var i = 0; i < finalSets.Count; ++i)
             {
                 var finalSet = finalSets[i];
-                var setIndex = newTileSet.FindIndex(x => x.guid == finalSet.guid);
+                var setIndex = newTileSet.FindIndex(x => IsSameTileSet(x, finalSet, matchLegacyIds));
                 if (setIndex != -1)
                 {
+                    finalSet.guid = newTileSet[setIndex].guid;
                     var oldTiles = finalSet.tiles;
                     var newTiles = newTileSet[setIndex].tiles;
                     for (var m = 0; m < newTiles.Count; ++m)
@@ -505,6 +520,9 @@ namespace UnityEditor.U2D.Aseprite
 
             return finalSets;
         }
+
+        static bool IsSameTileSet(TileSet newSet, TileSet oldSet, bool matchLegacyIds) =>
+            newSet.guid == oldSet.guid || (matchLegacyIds && newSet.legacyGuid == oldSet.guid);
 
         static List<Layer> ExtractLayersFromFile(AsepriteFile file, Vector2Int canvasSize)
         {
@@ -539,10 +557,11 @@ namespace UnityEditor.U2D.Aseprite
                         layer.tileSetIndex = layerChunk.tileSetIndex;
                         layer.index = layers.Count;
                         layer.uuid = layerChunk.uuid;
+                        layer.legacyUuid = layerChunk.uuid;
                         if (layer.uuid == UUID.zero)
                         {
-                            var guid = (uint)Layer.GenerateGuid(layer, layers);
-                            layer.uuid = new UUID(guid, 0, 0, 0);
+                            layer.uuid = new UUID((uint)Layer.GenerateGuid(layer, layers), 0, 0, 0);
+                            layer.legacyUuid = new UUID((uint)Layer.GenerateLegacyGuid(layer, layers), 0, 0, 0);
                         }
 
                         layers.Add(layer);
@@ -696,10 +715,10 @@ namespace UnityEditor.U2D.Aseprite
             if (!string.IsNullOrEmpty(spriteNamePattern))
                 SpriteNamePattern.Apply(spriteNamePattern, assetName, !isIndividual, newLayers, m_Tags);
 
-            return MergeNewAndExistingLayerData(newLayers, oldLayers, isIndividual);
+            return MergeNewAndExistingLayerData(newLayers, oldLayers, isIndividual, m_MatchLegacyIds);
         }
 
-        static List<Layer> MergeNewAndExistingLayerData(IReadOnlyList<Layer> newLayers, IReadOnlyList<Layer> oldLayers, bool isIndividual)
+        static List<Layer> MergeNewAndExistingLayerData(IReadOnlyList<Layer> newLayers, IReadOnlyList<Layer> oldLayers, bool isIndividual, bool matchLegacyIds)
         {
             if (oldLayers.Count == 0)
                 return new List<Layer>(newLayers);
@@ -715,14 +734,14 @@ namespace UnityEditor.U2D.Aseprite
                 // Remove old layers
                 foreach (var oldLayer in oldLayers)
                 {
-                    if (newLayers.FindIndex(x => x.uuid == oldLayer.uuid) == -1)
+                    if (newLayers.FindIndex(x => IsSameLayer(x, oldLayer, matchLegacyIds)) == -1)
                         finalLayers.Remove(oldLayer);
                 }
 
                 // Add new layers
                 foreach (var newLayer in newLayers)
                 {
-                    var layerIndex = finalLayers.FindIndex(x => x.uuid == newLayer.uuid);
+                    var layerIndex = finalLayers.FindIndex(x => IsSameLayer(newLayer, x, matchLegacyIds));
                     if (layerIndex == -1)
                         finalLayers.Add(newLayer);
                 }
@@ -731,9 +750,10 @@ namespace UnityEditor.U2D.Aseprite
             // Update layer data
             foreach (var finalLayer in finalLayers)
             {
-                var layerIndex = isIndividual ? newLayers.FindIndex(x => x.uuid == finalLayer.uuid) : 0;
+                var layerIndex = isIndividual ? newLayers.FindIndex(x => IsSameLayer(x, finalLayer, matchLegacyIds)) : 0;
                 if (layerIndex != -1)
                 {
+                    finalLayer.uuid = newLayers[layerIndex].uuid;
                     var oldCells = finalLayer.cells;
                     var newCells = newLayers[layerIndex].cells;
                     for (var m = 0; m < newCells.Count; ++m)
@@ -762,6 +782,9 @@ namespace UnityEditor.U2D.Aseprite
             finalLayers.Sort((x, y) => x.index.CompareTo(y.index));
             return finalLayers;
         }
+
+        static bool IsSameLayer(Layer newLayer, Layer oldLayer, bool matchLegacyIds) =>
+            newLayer.uuid == oldLayer.uuid || (matchLegacyIds && newLayer.legacyUuid == oldLayer.uuid);
 
         void FetchImageDataFromTilemaps(List<NativeArray<Color32>> imageBuffers, List<int2> imageSizes)
         {
@@ -950,6 +973,7 @@ namespace UnityEditor.U2D.Aseprite
                         tiles = tiles,
                     };
                     tilemap.guid = TileSet.GenerateGuid(tilemap);
+                    tilemap.legacyGuid = TileSet.GenerateLegacyGuid(tilemap);
                     tilemaps.Add(tilemap);
                 }
             }

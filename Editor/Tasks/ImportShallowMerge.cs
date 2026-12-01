@@ -48,7 +48,8 @@ namespace UnityEditor.U2D.Aseprite
                 index = outputLayers.Count,
                 name = StripGroupTags(group.name),
                 parentIndex = parentOutputIndex,
-                uuid = group.uuid
+                uuid = group.uuid,
+                legacyUuid = group.legacyUuid
             };
             outputLayers.Add(groupLayer);
             // No cell buffers added — group layer carries no sprite.
@@ -95,7 +96,8 @@ namespace UnityEditor.U2D.Aseprite
                 index = outputLayers.Count,
                 name = StripGroupTags(group.name),
                 parentIndex = parentOutputIndex,
-                uuid = group.uuid
+                uuid = group.uuid,
+                legacyUuid = group.legacyUuid
             };
 
             if (linkMap != null)

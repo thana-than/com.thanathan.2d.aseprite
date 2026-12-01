@@ -25,6 +25,10 @@ namespace UnityEditor.U2D.Aseprite
         [NonSerialized] public float opacity;
         [NonSerialized] public string sourceName;
         [NonSerialized] public string userData;
+        /// <summary>
+        /// The id this layer had before ids were generated with a fixed hash. Only read while upgrading saved data to importer version 5.
+        /// </summary>
+        [NonSerialized] public UUID legacyUuid;
 
         public string tagText => string.IsNullOrEmpty(userData) ? name : $"{name} {userData}";
 
@@ -97,7 +101,14 @@ namespace UnityEditor.U2D.Aseprite
             set => m_ParentIndex = value;
         }
 
-        public static int GenerateGuid(Layer layer, IReadOnlyList<Layer> layers)
+        public static int GenerateGuid(Layer layer, IReadOnlyList<Layer> layers) => (int)ImportUtilities.StableHash(FullName(layer, layers));
+
+        /// <summary>
+        /// The id older versions generated. string.GetHashCode differs between Windows, macOS and Linux, so this is only for matching saved ids once.
+        /// </summary>
+        public static int GenerateLegacyGuid(Layer layer, IReadOnlyList<Layer> layers) => FullName(layer, layers).GetHashCode();
+
+        static string FullName(Layer layer, IReadOnlyList<Layer> layers)
         {
             var fullName = layer.name;
             var parent = layer;
@@ -110,8 +121,7 @@ namespace UnityEditor.U2D.Aseprite
 
             } while (parent != null);
 
-            var hash = fullName.GetHashCode();
-            return hash;
+            return fullName;
         }
     }
 
@@ -276,6 +286,11 @@ namespace UnityEditor.U2D.Aseprite
         [SerializeField] List<Tile> m_Tiles = new();
         [SerializeField] int m_Guid;
 
+        /// <summary>
+        /// The id this tile set had before ids were generated with a fixed hash. Only read while upgrading saved data to importer version 5.
+        /// </summary>
+        [NonSerialized] public int legacyGuid;
+
         public uint id
         {
             get => m_Id;
@@ -303,12 +318,14 @@ namespace UnityEditor.U2D.Aseprite
             set => m_Guid = value;
         }
 
-        public static int GenerateGuid(TileSet tileSet)
-        {
-            var hash = tileSet.name.GetHashCode();
-            hash = (hash * 397) ^ tileSet.id.GetHashCode();
-            return hash;
-        }
+        public static int GenerateGuid(TileSet tileSet) => Combine((int)ImportUtilities.StableHash(tileSet.name), tileSet.id);
+
+        /// <summary>
+        /// The id older versions generated. string.GetHashCode differs between Windows, macOS and Linux, so this is only for matching saved ids once.
+        /// </summary>
+        public static int GenerateLegacyGuid(TileSet tileSet) => Combine(tileSet.name.GetHashCode(), tileSet.id);
+
+        static int Combine(int nameHash, uint id) => (nameHash * 397) ^ id.GetHashCode();
     }
 
     [Serializable]

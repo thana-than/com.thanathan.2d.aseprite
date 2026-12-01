@@ -72,6 +72,24 @@ namespace UnityEditor.U2D.Aseprite
     [BurstCompile]
     internal static class ImportUtilities
     {
+        const uint k_FnvOffset = 2166136261;
+        const uint k_FnvPrime = 16777619;
+
+        /// <summary>
+        /// FNV-1a over the string's characters. Unlike string.GetHashCode, it gives the same value on every OS and runtime, so it is safe to save in meta files.
+        /// </summary>
+        public static uint StableHash(string text)
+        {
+            var hash = k_FnvOffset;
+            foreach (var character in text)
+            {
+                hash ^= character;
+                hash *= k_FnvPrime;
+            }
+
+            return hash;
+        }
+
         public static void SaveAllPalettesToDisk(AsepriteFile file)
         {
             for (var i = 0; i < file.frameData.Count; ++i)

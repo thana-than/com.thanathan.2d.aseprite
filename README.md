@@ -4,6 +4,15 @@ Fork of Unity's `com.unity.2d.aseprite` from upstream 3.0.2.
 
 ---
 
+## Fixes
+
+### Same import on every OS
+Upstream builds layer and tile set ids from `string.GetHashCode`, which gives different numbers on Windows, macOS and Linux. A file saved on one OS and imported on another lost its layers, gave every sprite a new id and broke sprite references in prefabs. Ids now use a fixed hash. Importer version 5 matches the old ids once, so run the first import on the OS that last saved the meta files and commit them.
+
+When a change alters what the importer writes, raise the version in the `ScriptedImporter` attribute, or other machines keep results made by older code.
+
+---
+
 ## Added Features
 
 ### Per-Layer Animators
